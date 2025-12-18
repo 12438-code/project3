@@ -1,0 +1,68 @@
+# 编译产物
+*.ko
+*.o
+*.mod
+*.mod.c
+*.symvers
+*.order
+.modules
+.cmd
+
+# 构建目录
+build/
+dist/
+.tmp_versions/
+
+# 日志文件
+*.log
+dmesg.log
+
+# 临时文件
+*.tmp
+*.temp
+*~
+.#*
+\#*#
+.*.swp
+.*.swo
+
+# IDE文件
+.vscode/
+.idea/
+*.sublime-*
+.DS_Store
+Thumbs.db
+
+# 测试产物
+test_results/
+coverage/
+*.gcov
+*.gcda
+*.gcno
+
+# 文档生成
+docs/_build/
+docs/doxygen/
+
+# 配置文件（可能包含敏感信息）
+config.local
+*.conf.local
+*.cfg.local
+
+# 脚本生成的临时文件
+scripts/temp/
+scripts/cache/
+
+# 密钥和证书文件（测试用）
+*.key
+*.priv
+*.pub
+*.crt
+*.pem
+*.x509
+
+# 内核模块签名相关
+signing_key.priv
+signing_key.x509
+signing_key.pem
+modules.sign

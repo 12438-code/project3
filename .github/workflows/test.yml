@@ -1,0 +1,443 @@
+name: VGPU Shim Test Workflow
+
+on:
+  push:
+    branches: [ main, develop, 'feature/*', 'hotfix/*' ]
+  pull_request:
+    branches: [ main, develop ]
+  schedule:
+    # 每天UTC 02:00运行
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+    inputs:
+      test_type:
+        description: 'Type of tests to run'
+        required: false
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - unit
+          - integration
+          - performance
+          - stress
+          - validate
+
+env:
+  # 全局环境变量
+  PROJECT_NAME: vgpu_shim
+  BUILD_DIR: ${{ github.workspace }}/build
+  TEST_DIR: ${{ github.workspace }}/tests
+  REPORT_DIR: ${{ github.workspace }}/reports
+  COVERAGE_DIR: ${{ github.workspace }}/coverage
+
+jobs:
+  # 构建作业
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: ubuntu:20.04
+    
+    steps:
+    - name: 检出代码
+      uses: actions/checkout@v3
+      with:
+        fetch-depth: 0
+    
+    - name: 设置构建环境
+      run: |
+        apt-get update
+        apt-get install -y build-essential linux-headers-$(uname -r) gcc make bc
+    
+    - name: 缓存构建文件
+      uses: actions/cache@v3
+      with:
+        path: |
+          *.ko
+          *.o
+          .tmp_versions/
+          modules.order
+          Module.symvers
+        key: ${{ runner.os }}-build-${{ github.sha }}
+        restore-keys: |
+          ${{ runner.os }}-build-
+    
+    - name: 构建主模块
+      run: |
+        make clean
+        make
+    
+    - name: 构建测试模块
+      run: |
+        make build-tests
+    
+    - name: 上传构建产物
+      uses: actions/upload-artifact@v3
+      with:
+        name: build-artifacts
+        path: |
+          *.ko
+          tests/unit/*.ko
+          tests/integration/*.ko
+          tests/performance/*.ko
+        retention-days: 7
+
+  # 单元测试作业
+  unit-tests:
+    runs-on: ubuntu-latest
+    container:
+      image: ubuntu:20.04
+    needs: build
+    
+    steps:
+    - name: 检出代码
+      uses: actions/checkout@v3
+    
+    - name: 下载构建产物
+      uses: actions/download-artifact@v3
+      with:
+        name: build-artifacts
+    
+    - name: 设置测试环境
+      run: |
+        apt-get update
+        apt-get install -y kmod
+    
+    - name: 运行单元测试
+      run: |
+        chmod +x tests/scripts/*.sh
+        sudo ./tests/scripts/run_tests.sh unit --verbose
+    
+    - name: 上传单元测试报告
+      uses: actions/upload-artifact@v3
+      if: always()
+      with:
+        name: unit-test-reports
+        path: |
+          reports/
+          logs/
+        retention-days: 7
+
+  # 集成测试作业
+  integration-tests:
+    runs-on: ubuntu-latest
+    container:
+      image: ubuntu:20.04
+    needs: build
+    
+    steps:
+    - name: 检出代码
+      uses: actions/checkout@v3
+    
+    - name: 下载构建产物
+      uses: actions/download-artifact@v3
+      with:
+        name: build-artifacts
+    
+    - name: 设置测试环境
+      run: |
+        apt-get update
+        apt-get install -y kmod
+    
+    - name: 运行集成测试
+      run: |
+        chmod +x tests/scripts/*.sh
+        sudo ./tests/scripts/run_tests.sh integration --verbose
+    
+    - name: 上传集成测试报告
+      uses: actions/upload-artifact@v3
+      if: always()
+      with:
+        name: integration-test-reports
+        path: |
+          reports/
+          logs/
+        retention-days: 7
+
+  # 性能测试作业
+  performance-tests:
+    runs-on: ubuntu-latest
+    container:
+      image: ubuntu:20.04
+    needs: build
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    
+    steps:
+    - name: 检出代码
+      uses: actions/checkout@v3
+    
+    - name: 下载构建产物
+      uses: actions/download-artifact@v3
+      with:
+        name: build-artifacts
+    
+    - name: 设置测试环境
+      run: |
+        apt-get update
+        apt-get install -y kmod
+    
+    - name: 运行性能测试
+      run: |
+        chmod +x tests/scripts/*.sh
+        sudo ./tests/scripts/run_tests.sh performance --verbose
+    
+    - name: 上传性能测试报告
+      uses: actions/upload-artifact@v3
+      if: always()
+      with:
+        name: performance-test-reports
+        path: |
+          reports/
+          logs/
+        retention-days: 7
+
+  # 压力测试作业
+  stress-tests:
+    runs-on: ubuntu-latest
+    container:
+      image: ubuntu:20.04
+    needs: build
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    
+    steps:
+    - name: 检出代码
+      uses: actions/checkout@v3
+    
+    - name: 下载构建产物
+      uses: actions/download-artifact@v3
+      with:
+        name: build-artifacts
+    
+    - name: 设置测试环境
+      run: |
+        apt-get update
+        apt-get install -y kmod
+    
+    - name: 运行压力测试
+      run: |
+        chmod +x tests/scripts/*.sh
+        sudo ./tests/scripts/run_tests.sh stress --verbose
+    
+    - name: 上传压力测试报告
+      uses: actions/upload-artifact@v3
+      if: always()
+      with:
+        name: stress-test-reports
+        path: |
+          reports/
+          logs/
+        retention-days: 7
+
+  # 验证测试作业
+  validation-tests:
+    runs-on: ubuntu-latest
+    container:
+      image: ubuntu:20.04
+    needs: build
+    
+    steps:
+    - name: 检出代码
+      uses: actions/checkout@v3
+    
+    - name: 下载构建产物
+      uses: actions/download-artifact@v3
+      with:
+        name: build-artifacts
+    
+    - name: 设置测试环境
+      run: |
+        apt-get update
+        apt-get install -y kmod
+    
+    - name: 运行验证脚本
+      run: |
+        chmod +x tests/scripts/*.sh
+        ./tests/scripts/validate_build.sh
+        sudo ./tests/scripts/validate_load.sh
+        sudo ./tests/scripts/validate_functionality.sh
+    
+    - name: 上传验证报告
+      uses: actions/upload-artifact@v3
+      if: always()
+      with:
+        name: validation-reports
+        path: |
+          reports/
+          logs/
+        retention-days: 7
+
+  # 覆盖率测试作业
+  coverage-tests:
+    runs-on: ubuntu-latest
+    container:
+      image: ubuntu:20.04
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    
+    steps:
+    - name: 检出代码
+      uses: actions/checkout@v3
+    
+    - name: 设置覆盖率环境
+      run: |
+        apt-get update
+        apt-get install -y build-essential linux-headers-$(uname -r) gcc make bc
+        apt-get install -y gcov lcov genhtml
+    
+    - name: 下载构建产物
+      uses: actions/download-artifact@v3
+      with:
+        name: build-artifacts
+    
+    - name: 生成覆盖率报告
+      run: |
+        chmod +x tests/scripts/*.sh
+        ./tests/scripts/generate_coverage.sh --all
+    
+    - name: 上传覆盖率报告
+      uses: actions/upload-artifact@v3
+      if: always()
+      with:
+        name: coverage-reports
+        path: |
+          coverage/
+          reports/
+        retention-days: 7
+    
+    - name: 上传覆盖率到Codecov
+      uses: codecov/codecov-action@v3
+      if: always()
+      with:
+        file: ./coverage/filtered_coverage.info
+        flags: unittests
+        name: codecov-umbrella
+        fail_ci_if_error: false
+
+  # 安全扫描作业
+  security-scan:
+    runs-on: ubuntu-latest
+    needs: build
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    
+    steps:
+    - name: 检出代码
+      uses: actions/checkout@v3
+    
+    - name: 运行安全扫描
+      run: |
+        apt-get update
+        apt-get install -y cppcheck
+        
+        # 运行静态分析
+        cppcheck --enable=all --xml --xml-version=2 . 2> cppcheck-report.xml || true
+    
+    - name: 上传安全扫描报告
+      uses: actions/upload-artifact@v3
+      if: always()
+      with:
+        name: security-scan-reports
+        path: |
+          cppcheck-report.xml
+        retention-days: 7
+
+  # 代码质量检查作业
+  code-quality:
+    runs-on: ubuntu-latest
+    needs: build
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    
+    steps:
+    - name: 检出代码
+      uses: actions/checkout@v3
+    
+    - name: 设置代码质量环境
+      run: |
+        apt-get update
+        apt-get install -y cppcheck clang-format-12
+    
+    - name: 运行代码质量检查
+      run: |
+        # 检查代码格式
+        find . -name '*.c' -o -name '*.h' | xargs clang-format-12 --dry-run --Werror --Werror
+        if [ $? -ne 0 ]; then
+          echo "代码格式检查失败"
+          exit 1
+        fi
+        
+        # 运行静态分析
+        cppcheck --enable=all --error-exitcode=1 . 2> cppcheck-errors.txt || true
+    
+    - name: 上传代码质量报告
+      uses: actions/upload-artifact@v3
+      if: always()
+      with:
+        name: code-quality-reports
+        path: |
+          cppcheck-errors.txt
+        retention-days: 7
+
+  # 构建状态作业
+  build-status:
+    runs-on: ubuntu-latest
+    needs: [build, unit-tests, integration-tests, validation-tests]
+    if: always()
+    
+    steps:
+    - name: 构建状态
+      run: |
+        if [ "${{ needs.build.result }}" == "success" ]; then
+          echo "✅ 构建成功"
+        else
+          echo "❌ 构建失败"
+          exit 1
+        fi
+        
+        if [ "${{ needs.unit-tests.result }}" == "success" ]; then
+          echo "✅ 单元测试通过"
+        else
+          echo "❌ 单元测试失败"
+          exit 1
+        fi
+        
+        if [ "${{ needs.integration-tests.result }}" == "success" ]; then
+          echo "✅ 集成测试通过"
+        else
+          echo "❌ 集成测试失败"
+          exit 1
+        fi
+        
+        if [ "${{ needs.validation-tests.result }}" == "success" ]; then
+          echo "✅ 验证测试通过"
+        else
+          echo "❌ 验证测试失败"
+          exit 1
+        fi
+
+  # 发布作业
+  release:
+    runs-on: ubuntu-latest
+    needs: [build, unit-tests, integration-tests, validation-tests]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'your-org/vgpu-shim'
+    
+    steps:
+    - name: 检出代码
+      uses: actions/checkout@v3
+    
+    - name: 下载构建产物
+      uses: actions/download-artifact@v3
+      with:
+        name: build-artifacts
+        path: release-files/
+    
+    - name: 创建发布
+      uses: actions/create-release@v1
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      with:
+        tag_name: v${{ github.run_number }}
+        release_name: Release ${{ github.run_number }}
+        draft: false
+        prerelease: false
+        files: |
+          release-files/*.ko
+          release-files/README.md

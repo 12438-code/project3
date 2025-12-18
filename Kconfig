@@ -1,0 +1,149 @@
+# vGPU-Shim-Mdev configuration options
+
+menu "vGPU Shim Mediated Device Driver"
+
+config VGPU_SHIM
+    tristate "vGPU Shim Mediated Device Driver"
+    depends on MDEV && VFIO && PCI
+    help
+      This driver provides mediated device support for GPU virtualization
+      on hardware that doesn't support SR-IOV. It implements a shim driver
+      that intercepts and mediates GPU access from guest VMs.
+
+      If unsure, say N.
+
+if VGPU_SHIM
+
+config VGPU_SHIM_MOCK
+    bool "Use Mock HAL implementation (Phase 1)"
+    default y
+    help
+      Enable mock HAL implementation for development and testing.
+      This is useful for Phase 1 development when real hardware
+      interfaces are not available.
+
+config VGPU_SHIM_REAL
+    bool "Use Real HAL implementation (Phase 2)"
+    depends on VGPU_SHIM_MOCK=n
+    help
+      Enable real HAL implementation that interfaces with actual
+      vendor GPU drivers. This is for Phase 2 production use.
+
+config VGPU_SHIM_DEBUG
+    bool "Enable debugging support"
+    default n
+    help
+      Enable debugging features including verbose logging,
+      MMIO access tracing, and statistics collection.
+
+      This will increase module size and may impact performance.
+
+config VGPU_SHIM_MAX_VGPU
+    int "Maximum number of vGPU instances"
+    range 1 32
+    default 8
+    help
+      Maximum number of virtual GPU instances that can be created
+      simultaneously. Each instance consumes system resources.
+
+config VGPU_SHIM_DEFAULT_VRAM_SIZE
+    int "Default VRAM size per vGPU (MB)"
+    range 64 1024
+    default 256
+    help
+      Default VRAM size allocated to each vGPU instance in megabytes.
+      This can be overridden per instance during creation.
+
+config VGPU_SHIM_VENDOR_ID
+    hex "GPU Vendor ID"
+    default 0x1234
+    help
+      PCI Vendor ID of the physical GPU device to emulate.
+      Use lspci -n to find the correct value for your hardware.
+
+config VGPU_SHIM_DEVICE_ID
+    hex "GPU Device ID"
+    default 0x5678
+    help
+      PCI Device ID of the physical GPU device to emulate.
+      Use lspci -n to find the correct value for your hardware.
+
+config VGPU_SHIM_PERFORMANCE_MONITORING
+    bool "Enable performance monitoring"
+    default y
+    help
+      Enable performance monitoring and statistics collection.
+      This provides detailed performance metrics but may have
+      a small impact on performance.
+
+config VGPU_SHIM_MMIO_TRACING
+    bool "Enable MMIO access tracing"
+    default n
+    depends on VGPU_SHIM_DEBUG
+    help
+      Enable detailed MMIO access tracing for debugging purposes.
+      This generates significant log output and should only be
+      enabled during development.
+
+config VGPU_SHIM_AUTO_DETECT_DOORBELL
+    bool "Enable automatic doorbell detection"
+    default y
+    help
+      Enable automatic detection of doorbell registers through
+      access pattern analysis. This allows the driver to adapt
+      to different GPU models automatically.
+
+config VGPU_SHIM_SYSFS_STATS
+    bool "Enable sysfs statistics interface"
+    default y
+    help
+      Enable sysfs interface for accessing driver statistics
+      and configuration. This provides runtime monitoring
+      capabilities through the sysfs filesystem.
+
+config VGPU_SHIM_ERROR_INJECTION
+    bool "Enable error injection support"
+    default n
+    depends on VGPU_SHIM_DEBUG
+    help
+      Enable error injection support for testing error handling
+      paths. This is only useful for testing and should not
+      be enabled in production.
+
+config VGPU_SHIM_POWER_MANAGEMENT
+    bool "Enable power management support"
+    default y
+    help
+      Enable power management features including power state
+      tracking and power-saving modes. This may improve
+      energy efficiency on supported hardware.
+
+config VGPU_SHIM_SECURITY
+    bool "Enable security features"
+    default y
+    help
+      Enable security features including access control,
+      input validation, and protection against malicious
+      guest operations. This is recommended for production
+      environments.
+
+config VGPU_SHIM_COMPATIBILITY_MODE
+    bool "Enable compatibility mode"
+    default n
+    help
+      Enable compatibility mode for older hypervisors or
+      guest operating systems. This may disable some
+      advanced features to improve compatibility.
+
+config VGPU_SHIM_ADVANCED_FEATURES
+    bool "Enable advanced features"
+    default y
+    help
+      Enable advanced features including adaptive optimization,
+      predictive caching, and intelligent resource management.
+      These features may increase complexity but can improve
+      performance in certain workloads.
+
+endif # VGPU_SHIM
+
+endmenu
